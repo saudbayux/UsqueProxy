@@ -335,7 +335,7 @@ trap finish_install EXIT
 trap 'exit 1' HUP INT TERM
 unzip -o "$ZIPFILE" module.prop -d "$INSTALL_TMP" >/dev/null 2>&1 || exit 1
 grep -qx "id=$MODULE_ID" "$INSTALL_TMP/module.prop" || exit 1
-ui_print "- NetProxy $(grep_prop version "$INSTALL_TMP/module.prop")"
+ui_print "- UsqueProxy $(grep_prop version "$INSTALL_TMP/module.prop")"
 choose_install_mode || exit 1
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
   && [ -s "$MODPATH/UsqueProxy.apk" ] && validate_stage \
@@ -345,7 +345,7 @@ unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
 ui_print "- 正在校验配置"
 synchronize_user_data || { print_error "模块数据准备或配置检查失败，未替换当前模块"; exit 1; }
 set_permissions || { print_error "模块权限设置失败"; exit 1; }
-install_bundled_manager || { print_error "管理器安装步骤失败"; exit 1; }
+install_bundled_manager || { print_error "随附 UsqueProxy 安装步骤失败"; exit 1; }
 
 finish_install
 INSTALL_TMP=

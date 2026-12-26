@@ -110,6 +110,11 @@ jobs:
         working-directory: usque/apps/usque_gui
         run: flutter --suppress-analytics pub get --enforce-lockfile
 
+      - name: 静态检查（flutter analyze，仅记录不阻断）
+        continue-on-error: true
+        working-directory: usque/apps/usque_gui
+        run: flutter --suppress-analytics analyze --no-pub
+
       - name: 编译 UsqueProxy APK（Usque Flutter 应用，arm64-v8a，release，仓库签名）
         working-directory: usque/apps/usque_gui
         env:
@@ -125,6 +130,7 @@ jobs:
           : "${USQUE_ANDROID_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS secret}"
           : "${USQUE_ANDROID_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD secret}"
           umask 077
+          trap 'rm -f "$USQUE_ANDROID_KEYSTORE"' EXIT
           printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$USQUE_ANDROID_KEYSTORE"
           test -s "$USQUE_ANDROID_KEYSTORE"
           flutter --suppress-analytics build apk --release \
@@ -206,6 +212,9 @@ jobs:
         run: |
           set -euo pipefail
           sh .github/scripts/build-metadata.sh >> "$GITHUB_OUTPUT"
+          # 模块包名改用 UsqueProxy_ 前缀（module.prop 的 id 仍是 netproxy，不影响升级）
+          version="$(tr -d '\r\n' < VERSION)"
+          echo "module_name=UsqueProxy_v${version}_$(git rev-list --count HEAD)_android_arm64.zip" >> "$GITHUB_OUTPUT"
           app_version="$(sed -nE 's/^version: ([^+]+)\+.*/\1/p' usque/apps/usque_gui/pubspec.yaml)"
           echo "apk_name=UsqueProxy_${app_version}_$(git rev-parse HEAD | cut -c1-7)_arm64.apk" >> "$GITHUB_OUTPUT"
 

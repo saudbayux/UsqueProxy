@@ -280,7 +280,7 @@ test_manager_install() (
   }
   dumpsys() { printf 'unexpected dumpsys call\n' >> "$CALL_LOG"; return 1; }
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
-  grep -Fq '安装包缺少 NetProxy 管理器 APK' "$WORKDIR/manager"
+  grep -Fq '安装包缺少 UsqueProxy（Usque）APK' "$WORKDIR/manager"
   [ ! -s "$CALL_LOG" ]
   : > "$STAGE/UsqueProxy.apk"
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
@@ -289,7 +289,7 @@ test_manager_install() (
   [ ! -e "$STAGE/UsqueProxy.apk" ]
   grep -Fxq "pm install -r $STAGE/UsqueProxy.apk" "$CALL_LOG"
   [ "$(wc -l < "$CALL_LOG")" -eq 1 ]
-  grep -Fq '管理器安装成功' "$WORKDIR/manager"
+  grep -Fq 'UsqueProxy（Usque 界面）安装成功' "$WORKDIR/manager"
   assert_module "$USER_HOME/config/netproxy.json" current
   # 重复安装仍直接调用覆盖安装，不读取已安装版本或自动跳过。
   : > "$CALL_LOG"
@@ -301,9 +301,9 @@ test_manager_install() (
   MANAGER_INSTALL_EXIT=1
   printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
-  grep -Fq '管理器安装失败' "$WORKDIR/manager"
+  grep -Fq 'UsqueProxy 安装失败' "$WORKDIR/manager"
   grep -Fq 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' "$WORKDIR/manager"
-  grep -Fq '保留原应用并继续安装模块' "$WORKDIR/manager"
+  grep -Fq '可稍后手动安装 APK；继续安装模块' "$WORKDIR/manager"
   [ ! -e "$STAGE/UsqueProxy.apk" ]
   printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   rm() { return 1; }
@@ -562,10 +562,10 @@ test_installer_entrypoints() (
   }
 
   # 参数: $1 安装成功后的生效提示。
-  # 返回: 0=首装与升级均只输出版本、管理器结果、配置检查与生效提示。
+  # 返回: 0=首装与升级均只输出版本、随附应用安装结果、配置检查与生效提示。
   assert_install_output() {
     [ "$(cat "$WORKDIR/install-output")" = "$(printf '%s\n' \
-      '- NetProxy package' '- 正在校验配置' '- 管理器安装成功' "- $1")" ]
+      '- UsqueProxy package' '- 正在校验配置' '- UsqueProxy（Usque 界面）安装成功' "- $1")" ]
   }
 
   reset_modules

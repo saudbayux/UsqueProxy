@@ -72,7 +72,7 @@ jobs:
               --base main \
               --head "$branch" \
               --title "chore: 同步上游 NetProxy ${NP} / usque-app ${US}" \
-              --body "自动同步上游源码（\`.upstream.json\` 已更新为 NetProxy ${NP} / usque-app ${US}）。合并前请确认构建工作流通过；若涉及 usque-android 内部接口变化，可能还需要调整 \`usque/crates/usque-android/src/proxyd.rs\`。"
+              --body "自动同步上游源码（\`.upstream.json\` 已更新为 NetProxy ${NP} / usque-app ${US}）。合并前请确认构建工作流通过；合并前请重点确认 `usqueproxy.yml` 里的 Flutter/NDK/应用包名配置是否仍匹配新的 usque-app 源码。"
           fi
 
       - name: 同步失败（合并冲突）时创建 Issue

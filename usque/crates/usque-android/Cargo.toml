@@ -15,10 +15,6 @@ wireguard = ["usque-transport/wireguard"]
 name = "usque_android"
 crate-type = ["cdylib", "rlib"]
 
-[[bin]]
-name = "usque-proxyd"
-path = "src/bin/usque-proxyd.rs"
-
 [dependencies]
 async-trait.workspace = true
 bytes.workspace = true

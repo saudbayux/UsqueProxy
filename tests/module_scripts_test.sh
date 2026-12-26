@@ -114,9 +114,9 @@ check_install_choices() {
   grep -q 'INSTALL_MODE=preserve' "$MODULE_DIR/customize.sh"
   grep -q 'INSTALL_MODE=fresh' "$MODULE_DIR/customize.sh"
   grep -q 'install_bundled_manager' "$MODULE_DIR/customize.sh"
-  grep -q '管理器安装成功' "$MODULE_DIR/customize.sh"
-  grep -q '\[ -s "\$MODPATH/NetProxy.apk" \]' "$MODULE_DIR/customize.sh"
-  grep -q 'pm install -r "\$MODPATH/NetProxy.apk"' "$MODULE_DIR/customize.sh"
+  grep -q 'UsqueProxy（Usque 界面）安装成功' "$MODULE_DIR/customize.sh"
+  grep -q '\[ -s "\$MODPATH/UsqueProxy.apk" \]' "$MODULE_DIR/customize.sh"
+  grep -q 'pm install -r "\$MODPATH/UsqueProxy.apk"' "$MODULE_DIR/customize.sh"
   ! grep -Eq 'getevent|choose_volume_option|am start -a android.intent.action.VIEW' "$MODULE_DIR/customize.sh"
 }
 

@@ -4,8 +4,7 @@
       "type": "socks",
       "tag": "Usque WARP",
       "server": "127.0.0.1",
-      "server_port": 1080,
-      "version": "5"
+      "server_port": 1080
     }
   ]
 }

@@ -14,10 +14,10 @@ CLAUDE.local.md
 # 本地构建的 NetProxy 原生组件
 src/packaging/android/bin/netproxyd
 src/packaging/android/bin/sing-box
-src/packaging/android/bin/usque-proxyd
 
 # CI 打包时临时生成的含管理器发行资产
 src/packaging/android/NetProxy.apk
+src/packaging/android/UsqueProxy.apk
 
 # 管理器与 Android 平台桥接的本地配置和构建产物
 /src/**/.gradle/

@@ -27,7 +27,7 @@
 | `src/packaging/android/service.sh` / `uninstall.sh` | 回到只起停 `netproxyd`（不再有 usque-proxyd 后台进程） |
 | `src/defaults/data/catalog/default/provider.json` | 默认节点 `Usque WARP` → socks5 `127.0.0.1:1080`（Usque 默认 SOCKS5 端口） |
 | `src/packaging/android/module.prop` | 名称/描述改为「NetProxy + Usque」，`updateJson` 指向本仓库 |
-| `usque/crates/usque-android/src/proxyd.rs` 等 | 上一版的无头 `usque-proxyd` 源码仍保留但不再编译/打包（连接全部由 Usque App 执行） |
+| `usque/` 其余代码 | 与上游 usque-app v0.4.1 逐字节一致（v1 的 `usque-proxyd` 无头守护进程及对 `usque-android` 的全部改动已还原删除，原生库 `libusque_android.so` 就是上游代码编出来的） |
 | `tools/sync-upstream.sh`、`.upstream.json` | 上游同步工具与基线（NetProxy v9.2.0 / usque-app v0.4.1） |
 | `.github/workflows/upstream-sync-check.yml` | 每周检查上游新 tag，能自动合并就开 PR，冲突则开 Issue |
 
@@ -51,7 +51,7 @@
 2. `bin/sing-box` —— `.github/scripts/build-core.mjs android`（Go + NDK 30）
 3. `bin/netproxyd` —— Go CGO + Android NDK（官方 `ci_verify.sh` 同款命令）
 4. `bin/android-platform.dex` —— Gradle `:android-platform:assembleDex`
-5. `NetProxy_v9.2.0_<提交数>_android_arm64.zip` —— 7z XZ 主载荷 + stored 追加 `module.prop` / `UsqueProxy.apk` / `bin/android-platform.dex`
+5. `UsqueProxy_v9.2.0_<提交数>_android_arm64.zip` —— 7z XZ 主载荷 + stored 追加 `module.prop` / `UsqueProxy.apk` / `bin/android-platform.dex`
 6. 产物：模块 zip + `UsqueProxy_0.4.1_<短sha>_arm64.apk`；推 `v*` tag 自动发 Release 并附 `update.json`
 
 ### 仓库 Secrets（已配置）

@@ -79,9 +79,9 @@ rm -rf "$tmp/.github/workflows"
 mkdir -p "$tmp/.github/workflows"
 cp .github/workflows/*.yml "$tmp/.github/workflows/"
 
-# 让 upstream 分支也带上 usque-proxyd 产物忽略项，避免合并时在 .gitignore 冲突
-if ! grep -q 'usque-proxyd' "$tmp/.gitignore"; then
-  printf '\n# 本地构建的 usque-proxyd 产物\nsrc/packaging/android/bin/usque-proxyd\n' >> "$tmp/.gitignore"
+# 让 upstream 分支也带上 UsqueProxy.apk 忽略项（与 main 的 .gitignore 一致），避免合并时冲突
+if ! grep -qx 'src/packaging/android/UsqueProxy.apk' "$tmp/.gitignore"; then
+  sed -i 's#^src/packaging/android/NetProxy.apk$#src/packaging/android/NetProxy.apk\nsrc/packaging/android/UsqueProxy.apk#' "$tmp/.gitignore"
 fi
 
 printf '{\n  "netproxy": "%s",\n  "usque": "%s"\n}\n' "$NP_TAG" "$US_TAG" > "$tmp/.upstream.json"
@@ -121,6 +121,6 @@ fi
 if git merge --no-edit -m "merge: 同步上游 NetProxy $NP_TAG / usque-app $US_TAG" "$UPSTREAM_BRANCH"; then
   echo "已合并 $UPSTREAM_BRANCH 到 $branch"
 else
-  echo "合并存在冲突：请手动解决后 git add -A && git commit（通常集中在 customize.sh / service.sh / module.prop / usque-android 的改动处）" >&2
+  echo "合并存在冲突：请手动解决后 git add -A && git commit（通常集中在 customize.sh / module.prop / AndroidManifest.xml 的改动处）" >&2
   exit 3
 fi
