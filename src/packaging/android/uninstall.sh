@@ -8,6 +8,7 @@
 
 readonly MODDIR="${0%/*}"
 
+[ -x "$MODDIR/bin/usque-proxyd" ] && "$MODDIR/bin/usque-proxyd" stop >/dev/null 2>&1
 [ -x "$MODDIR/bin/netproxyd" ] || exit 1
 "$MODDIR/bin/netproxyd" stop || exit 1
 [ -d /dev/netproxy ] || exit 0

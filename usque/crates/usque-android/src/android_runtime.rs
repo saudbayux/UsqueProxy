@@ -28,8 +28,9 @@ use usque_transport::tun_pump::{
 use super::{
     AndroidEndpointPinRefresher, AndroidSocketProtector, MasqueTlsIdentity, NativeFailure,
     NativeSnapshot, Profile, RECONFIGURE_NEED_ATTACH, RECONFIGURE_NEED_COLD,
-    RECONFIGURE_NOT_RUNNING, RECONFIGURE_OK, START_ALREADY_RUNNING, START_INVALID_PROFILE,
-    START_OK, START_PLATFORM_FAILURE, START_TRANSPORT_FAILURE, START_TUN_FAILURE, SocketProtector,
+    RECONFIGURE_NOT_RUNNING, RECONFIGURE_OK, RuntimeProtector, START_ALREADY_RUNNING,
+    START_INVALID_PROFILE, START_OK, START_PLATFORM_FAILURE, START_TRANSPORT_FAILURE,
+    START_TUN_FAILURE, SocketProtector,
 };
 
 static ENGINE: OnceLock<Mutex<Option<EngineHandle>>> = OnceLock::new();
@@ -109,7 +110,7 @@ pub(super) fn wake_recovery() {
 struct EngineHandle {
     cancellation: CancellationToken,
     status: Arc<Mutex<NativeSnapshot>>,
-    protector: Arc<AndroidSocketProtector>,
+    protector: Arc<dyn RuntimeProtector>,
     commands: tokio::sync::mpsc::UnboundedSender<RuntimeCommand>,
     connection_deadline: Arc<Mutex<Option<Instant>>>,
     // A retained, shared join owner keeps ENGINE occupied while stopping.
@@ -125,6 +126,7 @@ pub(super) fn start(
     geo_cache_dir: PathBuf,
     protector: Arc<AndroidSocketProtector>,
 ) -> i32 {
+    let pin = PinRefresherSetup::Android(Arc::clone(&protector));
     spawn_runtime(
         "usque-vpn",
         Some(tun_file_descriptor),
@@ -133,6 +135,7 @@ pub(super) fn start(
         identity,
         geo_cache_dir,
         protector,
+        pin,
     )
 }
 
@@ -143,6 +146,7 @@ pub(super) fn start_proxy(
     geo_cache_dir: PathBuf,
     protector: Arc<AndroidSocketProtector>,
 ) -> i32 {
+    let pin = PinRefresherSetup::Android(Arc::clone(&protector));
     spawn_runtime(
         "usque-proxy",
         None,
@@ -151,7 +155,34 @@ pub(super) fn start_proxy(
         identity,
         geo_cache_dir,
         protector,
+        pin,
     )
+}
+
+/// 无头 root 守护进程入口：只开本地代理前端，不需要 Java 层与 VPN 权限。
+pub(super) fn start_proxy_headless(
+    mode: super::StartMode,
+    profile: Profile,
+    identity: WarpIdentity,
+    geo_cache_dir: PathBuf,
+) -> i32 {
+    let protector: Arc<dyn RuntimeProtector> = Arc::new(crate::proxyd::HeadlessProtector::new());
+    spawn_runtime(
+        "usque-proxyd",
+        None,
+        mode,
+        profile,
+        identity,
+        geo_cache_dir,
+        protector,
+        PinRefresherSetup::None,
+    )
+}
+
+/// 端点引脚刷新器依赖 Android Java 宿主；无头守护进程跳过它。
+enum PinRefresherSetup {
+    Android(Arc<AndroidSocketProtector>),
+    None,
 }
 
 #[expect(
@@ -165,7 +196,8 @@ fn spawn_runtime(
     profile: Profile,
     identity: WarpIdentity,
     geo_cache_dir: PathBuf,
-    protector: Arc<AndroidSocketProtector>,
+    protector: Arc<dyn RuntimeProtector>,
+    pin: PinRefresherSetup,
 ) -> i32 {
     let mut profile = profile;
     profile.apply_region_transport();
@@ -194,11 +226,19 @@ fn spawn_runtime(
         Ok(identity) => identity,
         Err(_) => return START_TRANSPORT_FAILURE,
     };
-    let pin_refresher: Arc<dyn EndpointPinRefresher> = Arc::new(AndroidEndpointPinRefresher {
-        profile_id: profile.id.to_string(),
-        identity: tokio::sync::Mutex::new(identity),
-        protector: Arc::clone(&protector),
-    });
+    let pin_refresher: Option<Arc<dyn EndpointPinRefresher>> = match pin {
+        PinRefresherSetup::Android(android_protector) => {
+            Some(Arc::new(AndroidEndpointPinRefresher {
+                profile_id: profile.id.to_string(),
+                identity: tokio::sync::Mutex::new(identity),
+                protector: android_protector,
+            }))
+        }
+        PinRefresherSetup::None => {
+            let _ = identity;
+            None
+        }
+    };
     let geo_policy = match load_geo_direct_policy(&profile, &geo_cache_dir) {
         Ok(policy) => Arc::new(policy),
         Err(message) => {
@@ -285,12 +325,13 @@ fn spawn_runtime(
                     return;
                 }
             };
+            let protector_socket: Arc<dyn SocketProtector> = protector;
             runtime.block_on(run(
                 mode,
                 tun,
                 profile,
                 tls_identity,
-                protector,
+                protector_socket,
                 geo_policy,
                 selected_gate,
                 geo_cache_dir,
@@ -454,7 +495,7 @@ pub(super) fn requires_vpn_protection() -> Option<bool> {
         .and_then(|engine| engine.lock().ok())
         .and_then(|slot| {
             slot.as_ref()
-                .map(|handle| handle.protector.policy.requires_vpn_protection())
+                .map(|handle| handle.protector.requires_vpn_protection())
         })
 }
 
@@ -473,7 +514,7 @@ pub(super) fn notify_network_changed(generation: u64) {
         return;
     };
     if let Some(handle) = slot.as_ref() {
-        handle.protector.network_generation.publish(generation);
+        handle.protector.publish_network_generation(generation);
         handle.protector.refresh_recovery_network();
     }
 }
@@ -597,7 +638,7 @@ async fn run(
     geo_policy: Arc<GeoDirectPolicy>,
     selected_gate: Option<usque_transport::GateSelection>,
     cache_dir: PathBuf,
-    pin_refresher: Arc<dyn EndpointPinRefresher>,
+    pin_refresher: Option<Arc<dyn EndpointPinRefresher>>,
     cancellation: CancellationToken,
     status: Arc<Mutex<NativeSnapshot>>,
     started: std::sync::mpsc::SyncSender<i32>,
@@ -673,7 +714,7 @@ async fn run(
             &profile,
             identity,
             protector,
-            Some(pin_refresher),
+            pin_refresher,
             geo_policy,
             usque_transport::VpnGateStart {
                 continuous: mode.continuous,

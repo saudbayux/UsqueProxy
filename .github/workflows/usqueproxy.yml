@@ -1,0 +1,293 @@
+name: 构建 UsqueProxy 模块与 APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usqueproxy-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: 编译 usque-proxyd + sing-box + netproxyd + 管理器 APK 并打包模块
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      manager_version: ${{ steps.meta.outputs.manager_version }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      commit_count: ${{ steps.meta.outputs.commit_count }}
+      module_name: ${{ steps.meta.outputs.module_name }}
+      apk_name: ${{ steps.meta.outputs.apk_name }}
+
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # ------------------------------------------------------------ usque-proxyd
+      - name: 配置 Rust 1.97.1 与 aarch64-linux-android 目标
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.1
+          targets: aarch64-linux-android
+
+      - name: 缓存 Cargo 依赖
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-registry-${{ hashFiles('usque/Cargo.lock') }}
+
+      - name: 下载 Android NDK r29（usque 交叉编译用）
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndk-r29.zip" \
+            https://dl.google.com/android/repository/android-ndk-r29-linux.zip
+          unzip -q "$RUNNER_TEMP/ndk-r29.zip" -d "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/android-ndk-r29/source.properties"
+          echo "NDK29=$RUNNER_TEMP/android-ndk-r29" >> "$GITHUB_ENV"
+
+      - name: 编译 usque-proxyd（release, aarch64-linux-android）
+        shell: bash
+        working-directory: usque
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null 2>&1 || sudo apt-get install -y ninja-build
+          tc="$NDK29/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export ANDROID_NDK_HOME="$NDK29"
+          export ANDROID_NDK_ROOT="$NDK29"
+          export PATH="$tc:$PATH"
+          export LIBCLANG_PATH="$NDK29/toolchains/llvm/prebuilt/linux-x86_64/lib"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tc/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$tc/aarch64-linux-android26-clang"
+          export CXX_aarch64_linux_android="$tc/aarch64-linux-android26-clang++"
+          export AR_aarch64_linux_android="$tc/llvm-ar"
+          export CMAKE_GENERATOR=Ninja
+          export CARGO_INCREMENTAL=0
+          cargo build --locked --release -p usque-android --bin usque-proxyd --target aarch64-linux-android
+          out="target/aarch64-linux-android/release/usque-proxyd"
+          file "$out"
+          mkdir -p ../src/packaging/android/bin
+          install -m 0755 "$out" ../src/packaging/android/bin/usque-proxyd
+
+      # ------------------------------------------------------------ NetProxy 原生组件
+      - name: 配置 Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: src/netproxyd/go.mod
+          cache: false
+
+      - name: 配置 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 确认 7z 可用
+        shell: bash
+        run: command -v 7z >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y p7zip-full)
+
+      - name: 编译 sing-box 内核（Android arm64）
+        shell: bash
+        run: node .github/scripts/build-core.mjs android src/packaging/android/bin/sing-box
+
+      - name: 编译 netproxyd（Android arm64）
+        shell: bash
+        working-directory: src/netproxyd
+        run: |
+          set -euo pipefail
+          cc="$(node ../../.github/scripts/android-cc.mjs)"
+          version="go$(awk '/^go / { sub(/\r$/, "", $2); print $2; exit }' go.mod)"
+          GOTOOLCHAIN="$version" CC="$cc" CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build \
+            -trimpath -buildvcs=false -pgo=auto \
+            -ldflags="-s -w -buildid= -X main.version=v$(cat ../../VERSION) -X main.build=$(git rev-list --count HEAD)" \
+            -o ../../src/packaging/android/bin/netproxyd \
+            ./cmd/netproxyd
+          file ../../src/packaging/android/bin/netproxyd
+
+      # ------------------------------------------------------------ 管理器 APK
+      - name: 配置 JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: 确认 Android SDK 组件
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          if [ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ] ||
+             [ ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt2" ]; then
+            "$sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' --channel=1
+          fi
+
+      - name: 计算构建元信息
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh .github/scripts/build-metadata.sh >> "$GITHUB_OUTPUT"
+          echo "apk_name=UsqueProxy_$(cat VERSION)_$(git rev-list --count HEAD).apk" >> "$GITHUB_OUTPUT"
+
+      - name: Gradle 构建管理器 APK 与 platform dex
+        shell: bash
+        working-directory: src/manager
+        env:
+          MANAGER_VERSION: ${{ steps.meta.outputs.manager_version }}
+          BUILD_ID: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          ./gradlew :android:assembleRelease :android-platform:assembleDex \
+            -PnetproxyManagerCi=true \
+            -PnetproxyManagerBuildId="$BUILD_ID" \
+            -PnetproxyManagerVersion="$MANAGER_VERSION" \
+            --build-cache --parallel --no-daemon
+          test -s ../netproxyd/android-platform/build/dex/classes.dex
+
+      - name: 签名管理器 APK
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
+          MANAGER_VERSION: ${{ steps.meta.outputs.manager_version }}
+          BUILD_ID: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          : "${SIGNING_KEYSTORE_BASE64:?缺少 ANDROID_KEYSTORE_BASE64 secret}"
+          : "${SIGNING_STORE_PASSWORD:?缺少 ANDROID_KEYSTORE_PASSWORD secret}"
+          : "${SIGNING_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS secret}"
+          : "${SIGNING_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD secret}"
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/usqueproxy-signing.jks"
+          UNSIGNED_APK="src/manager/android/build/outputs/apk/release/android-release-unsigned.apk"
+          SIGNED_APK="$RUNNER_TEMP/NetProxy.apk"
+          trap 'rm -f "$KEYSTORE" "$SIGNED_APK"' EXIT
+
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          APK_INFO="$("$BT/aapt" dump badging "$UNSIGNED_APK")"
+          printf '%s\n' "$APK_INFO" | grep -F "name='com.fanjv.netproxy'"
+          printf '%s\n' "$APK_INFO" | grep -F "versionCode='$COMMIT_COUNT'"
+          printf '%s\n' "$APK_INFO" | grep -F "versionName='${MANAGER_VERSION}-ci.${BUILD_ID}'"
+
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          "$BT/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass env:SIGNING_STORE_PASSWORD \
+            --key-pass env:SIGNING_KEY_PASSWORD \
+            --v4-signing-enabled false \
+            --out "$SIGNED_APK" "$UNSIGNED_APK"
+          "$BT/apksigner" verify --verbose "$SIGNED_APK"
+          "$BT/apksigner" verify --print-certs "$SIGNED_APK" | sed -n '1,3p'
+          install -D -m 0644 "$SIGNED_APK" src/packaging/android/NetProxy.apk
+          install -D -m 0644 "$SIGNED_APK" "${{ steps.meta.outputs.apk_name }}"
+
+      # ------------------------------------------------------------ 打包模块 zip
+      - name: 打包模块 zip（含 NetProxy.apk、platform dex 与三项原生二进制）
+        shell: bash
+        env:
+          MODULE_NAME: ${{ steps.meta.outputs.module_name }}
+          COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
+        run: |
+          set -euo pipefail
+          sh -n src/packaging/android/customize.sh
+          sh -n src/packaging/android/service.sh
+          sh -n src/packaging/android/action.sh
+          sh -n src/packaging/android/uninstall.sh
+          test -s src/packaging/android/bin/usque-proxyd
+          test -s src/packaging/android/bin/netproxyd
+          test -s src/packaging/android/bin/sing-box
+          test -s src/packaging/android/NetProxy.apk
+          test -s src/netproxyd/android-platform/build/dex/classes.dex
+
+          stage="$(mktemp -d "$RUNNER_TEMP/android-package.XXXXXX")"
+          cp -a src/packaging/android/. "$stage/"
+          cp -a src/defaults "$stage/defaults"
+          rm "$stage/defaults/inbound/windows.json" "$stage/defaults/inbound/linux.json"
+          sed -i "s/^version=.*/version=${{ steps.meta.outputs.version }}/;s/^versionCode=.*/versionCode=$COMMIT_COUNT/" "$stage/module.prop"
+          sh .github/scripts/package-module.sh "$stage" "$GITHUB_WORKSPACE" "$MODULE_NAME"
+
+          extra="$RUNNER_TEMP/module-extra"
+          mkdir -p "$extra/bin"
+          cp src/packaging/android/NetProxy.apk "$extra/NetProxy.apk"
+          cp src/netproxyd/android-platform/build/dex/classes.dex "$extra/bin/android-platform.dex"
+          (cd "$extra" && 7z a -tzip -mx=0 "$GITHUB_WORKSPACE/$MODULE_NAME" NetProxy.apk bin/android-platform.dex >/dev/null)
+          7z t "$MODULE_NAME"
+          7z l "$MODULE_NAME" | grep -E 'usque-proxyd|netproxyd|sing-box|NetProxy.apk|android-platform.dex|module.prop' || true
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v8
+        with:
+          name: UsqueProxy-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}
+          path: |
+            ${{ steps.meta.outputs.module_name }}
+            ${{ steps.meta.outputs.apk_name }}
+          if-no-files-found: error
+
+  release:
+    name: 发布 GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 下载构建产物
+        uses: actions/download-artifact@v8
+        with:
+          name: UsqueProxy-${{ needs.build.outputs.version }}-${{ needs.build.outputs.short_sha }}
+
+      - name: 生成模块自更新清单 update.json
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          MODULE_NAME: ${{ needs.build.outputs.module_name }}
+          COMMIT_COUNT: ${{ needs.build.outputs.commit_count }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg version "Module ${TAG}" \
+            --argjson versionCode "${COMMIT_COUNT}" \
+            --arg zipUrl "https://github.com/${REPO}/releases/download/${TAG}/${MODULE_NAME}" \
+            --arg changelog "https://github.com/${REPO}/releases/tag/${TAG}" \
+            '{version: $version, versionCode: $versionCode, zipUrl: $zipUrl, changelog: $changelog}' \
+            > update.json
+          cat update.json
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v3
+        with:
+          fail_on_unmatched_files: true
+          body: |
+            UsqueProxy：NetProxy（sing-box 内核 root 模块）+ Usque（WARP MASQUE 无头守护进程 `usque-proxyd`）
+
+            - 模块包：`${{ needs.build.outputs.module_name }}`（含 `bin/usque-proxyd`、`bin/netproxyd`、`bin/sing-box`、管理器 APK 与 platform dex）
+            - 管理器 APK：`${{ needs.build.outputs.apk_name }}`
+            - 上游基线：NetProxy v9.2.0 / usque-app v0.4.1
+          files: |
+            ${{ needs.build.outputs.module_name }}
+            ${{ needs.build.outputs.apk_name }}
+            update.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

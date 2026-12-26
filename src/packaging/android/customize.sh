@@ -10,7 +10,7 @@ SKIPUNZIP=1
 umask 077
 readonly MODULE_ID=netproxy
 readonly USER_HOME=/data/adb/netproxy
-readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyd action.sh service.sh uninstall.sh"
+readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyd bin/usque-proxyd action.sh service.sh uninstall.sh"
 
 INSTALL_MODE=fresh
 LIVE_DIR=/data/adb/modules/netproxy
@@ -85,7 +85,7 @@ set_permissions() {
 validate_stage() {
   grep -qx "id=$MODULE_ID" "$MODPATH/module.prop" || return 1
   local entry
-  for entry in bin/netproxyd bin/sing-box bin/android-platform.dex service.sh \
+  for entry in bin/netproxyd bin/sing-box bin/usque-proxyd bin/android-platform.dex service.sh \
     defaults/config/schema.json defaults/config/netproxy.json defaults/inbound/android.json defaults/config/singbox/config.json \
     defaults/data/catalog/default/meta.json defaults/data/catalog/default/provider.json; do
     [ -s "$MODPATH/$entry" ] || return 1
@@ -339,8 +339,8 @@ ui_print "- NetProxy $(grep_prop version "$INSTALL_TMP/module.prop")"
 choose_install_mode || exit 1
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
   && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage \
-  && chmod 0755 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" \
-  && chcon u:object_r:system_file:s0 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" \
+  && chmod 0755 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" "$MODPATH/bin/usque-proxyd" \
+  && chcon u:object_r:system_file:s0 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" "$MODPATH/bin/usque-proxyd" \
   || { print_error "安装包或权限检查失败"; exit 1; }
 ui_print "- 正在校验配置"
 synchronize_user_data || { print_error "模块数据准备或配置检查失败，未替换当前模块"; exit 1; }

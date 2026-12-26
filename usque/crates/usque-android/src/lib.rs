@@ -4288,6 +4288,35 @@ impl NativeSnapshot {
     }
 }
 
+/// 无头 root 守护进程（usque-proxyd）与 Android VpnService 共用的保护器抽象。
+trait RuntimeProtector: SocketProtector {
+    fn refresh_network_generation(&self) -> Result<u64, String>;
+    fn requires_vpn_protection(&self) -> bool;
+    fn publish_network_generation(&self, generation: u64);
+    fn refresh_recovery_network(&self);
+}
+
+impl RuntimeProtector for AndroidSocketProtector {
+    fn refresh_network_generation(&self) -> Result<u64, String> {
+        AndroidSocketProtector::refresh_network_generation(self)
+    }
+
+    fn requires_vpn_protection(&self) -> bool {
+        self.policy.requires_vpn_protection()
+    }
+
+    fn publish_network_generation(&self, generation: u64) {
+        let _ = self.network_generation.publish(generation);
+    }
+
+    fn refresh_recovery_network(&self) {
+        AndroidSocketProtector::refresh_recovery_network(self);
+    }
+}
+
+#[cfg(target_os = "android")]
+pub mod proxyd;
+
 #[cfg(target_os = "android")]
 mod android_runtime;
 #[cfg(any(test, target_os = "android"))]

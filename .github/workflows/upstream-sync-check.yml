@@ -1,0 +1,99 @@
+name: 检查上游新版本
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync:
+    name: 拉取上游新 tag 并尝试合并
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出源码（完整历史）
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 配置 Git 身份
+        shell: bash
+        run: |
+          git config user.name "usqueproxy-bot"
+          git config user.email "usqueproxy-bot@users.noreply.github.com"
+
+      - name: 运行上游同步脚本
+        id: sync
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          before="$(git rev-parse HEAD)"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          if bash tools/sync-upstream.sh; then
+            after="$(git rev-parse HEAD)"
+            echo "after=$after" >> "$GITHUB_OUTPUT"
+            echo "result=ok" >> "$GITHUB_OUTPUT"
+            if [ "$before" != "$after" ]; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            git merge --abort >/dev/null 2>&1 || true
+          fi
+
+      - name: 推送 upstream 分支并创建 PR
+        if: steps.sync.outputs.result == 'ok' && steps.sync.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_JSON: ${{ hashFiles('.upstream.json') }}
+        run: |
+          set -euo pipefail
+          NP="$(sed -n 's/.*"netproxy"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .upstream.json | head -n1)"
+          US="$(sed -n 's/.*"usque"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .upstream.json | head -n1)"
+          branch="upstream-sync/$(date +%Y%m%d)"
+          git push --force origin "refs/heads/upstream:refs/heads/upstream"
+          git checkout -B "$branch"
+          git push --force origin "$branch"
+          if gh pr list --head "$branch" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "PR 已存在，跳过创建"
+          else
+            gh pr create \
+              --base main \
+              --head "$branch" \
+              --title "chore: 同步上游 NetProxy ${NP} / usque-app ${US}" \
+              --body "自动同步上游源码（\`.upstream.json\` 已更新为 NetProxy ${NP} / usque-app ${US}）。合并前请确认构建工作流通过；若涉及 usque-android 内部接口变化，可能还需要调整 \`usque/crates/usque-android/src/proxyd.rs\`。"
+          fi
+
+      - name: 同步失败（合并冲突）时创建 Issue
+        if: steps.sync.outputs.result == 'failed'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="上游同步出现冲突，需要手动处理"
+          body="自动同步上游时发生冲突，未能合并。请查看运行日志：${RUN_URL}
+
+          本地处理：\`\`\`bash
+          git fetch origin && git checkout main && git pull
+          bash tools/sync-upstream.sh
+          # 解决冲突后 git add -A && git commit && git push
+          \`\`\`"
+          existing="$(gh issue list --state open --search "$title" --json number --jq 'length')"
+          if [ "$existing" = "0" ]; then
+            gh issue create --title "$title" --body "$body"
+          else
+            echo "已有同类 Issue，跳过创建"
+          fi
