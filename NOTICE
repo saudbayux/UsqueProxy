@@ -1,0 +1,33 @@
+NetProxy
+Copyright (C) 2026 Fanju6
+
+This project is distributed under the GNU General Public License v3.0.
+
+Third-party components and adapted code include:
+
+- reF1nd/sing-box and SagerNet/sing-box
+  https://github.com/reF1nd/sing-box
+  https://github.com/SagerNet/sing-box
+  Licensed under the GNU General Public License v3.0.
+
+- Scripta
+  https://github.com/YuKongA/scripta
+  Adapted for the NetProxy Android, Web and Windows editor (core/editor), including mobile
+  completion, Android input, Glass UI and viewport changes.
+  Upstream base: e9c3da3d8ff077a286568f5faba926a15c525370
+  NetProxy snapshot: f16f424603cdba0233d2e04a80e483fcc0f7568b
+  Selected upstream changes: b4797810, f3f00add.
+  License: src/manager/android/src/main/assets/licenses/Scripta-LICENSE.txt
+  Copyright its contributors, licensed under the Apache License 2.0.
+
+- Miuix
+  https://github.com/compose-miuix-ui/miuix
+  Copyright its contributors, licensed under the Apache License 2.0.
+
+- AndroidLiquidGlass
+  https://github.com/Kyant0/AndroidLiquidGlass
+  Copyright its contributors, licensed under the Apache License 2.0.
+
+Additional build and runtime dependencies retain their respective copyrights
+and licenses. Dependency coordinates are declared in the Go modules, npm
+manifests, and src/manager/gradle/libs.versions.toml.

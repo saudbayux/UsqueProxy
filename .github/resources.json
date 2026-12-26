@@ -1,0 +1,121 @@
+{
+  "raw": [
+    {
+      "name": "Ads_AWAvenue",
+      "path": "src/defaults/rules/remote/Ads_AWAvenue.json",
+      "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Singbox.json",
+      "repo": "TG-Twilight/AWAvenue-Ads-Rule",
+      "ref": "main",
+      "sourcePath": "Filters/AWAvenue-Ads-Rule-Singbox.json",
+      "metadataPath": "Filters/AWAvenue-Ads-Rule-Singbox.json",
+      "currentCommit": "b70d71b65b83e0c152641bb6bb4dcf5375e286b7",
+      "currentSha256": "13e0823aad8365aeaa6fa6008ec7e6ef9606ed4f56e88f613a75a0a0d2b54a35"
+    },
+    {
+      "name": "geosite/category-ads-all",
+      "path": "src/defaults/rules/remote/geosite/category-ads-all.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ads-all.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/category-ads-all.srs",
+      "metadataPath": "geo/geosite/category-ads-all.json",
+      "currentCommit": "e8d060f450946d36059a865cb75cbf7e20f19c10",
+      "currentSha256": "0426293a58527a01213147ec5978abad9a942d1cf77e95c1c79f3b41dbe383f0"
+    },
+    {
+      "name": "geosite/apple-cn",
+      "path": "src/defaults/rules/remote/geosite/apple-cn.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/apple-cn.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/apple-cn.srs",
+      "metadataPath": "geo/geosite/apple-cn.json",
+      "currentCommit": "ff12703ce5252a6b54298a835729f3abdd61ba6e",
+      "currentSha256": "7bcb786a9bd4b84f554d377b5bc768360ae2a069451daa944e25501fe21499c0"
+    },
+    {
+      "name": "geosite/category-ai-!cn",
+      "path": "src/defaults/rules/remote/geosite/category-ai-!cn.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-%21cn.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/category-ai-!cn.srs",
+      "metadataPath": "geo/geosite/category-ai-!cn.json",
+      "currentCommit": "e8d060f450946d36059a865cb75cbf7e20f19c10",
+      "currentSha256": "70398797caa79fc390121de3c03786af8e7a898dbcc0b279a2006d3f1266ad3c"
+    },
+    {
+      "name": "geosite/google",
+      "path": "src/defaults/rules/remote/geosite/google.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/google.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/google.srs",
+      "metadataPath": "geo/geosite/google.json",
+      "currentCommit": "e8d060f450946d36059a865cb75cbf7e20f19c10",
+      "currentSha256": "46e37cd1af7cbf0fc288330dc5520347e8dd9e26d9f299a65d7378e5ecc86c18"
+    },
+    {
+      "name": "geosite/geolocation-!cn",
+      "path": "src/defaults/rules/remote/geosite/geolocation-!cn.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/geolocation-%21cn.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/geolocation-!cn.srs",
+      "metadataPath": "geo/geosite/geolocation-!cn.json",
+      "currentCommit": "e8d060f450946d36059a865cb75cbf7e20f19c10",
+      "currentSha256": "005c815869b1bfa829be02687082a135405cb9188c9c3658c187194a39c7453c"
+    },
+    {
+      "name": "geosite/cn",
+      "path": "src/defaults/rules/remote/geosite/cn.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/cn.srs",
+      "metadataPath": "geo/geosite/cn.json",
+      "currentCommit": "4f83910b104d340a485949cab5c606bf56fd8e00",
+      "currentSha256": "0e8a3bf62266fedd8b4dd7c11bb0bfb16ae34e86728b747179411e0dfbdcf1cb"
+    },
+    {
+      "name": "geoip/cn",
+      "path": "src/defaults/rules/remote/geoip/cn.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geoip/cn.srs",
+      "metadataPath": "geo/geoip/cn.json",
+      "currentCommit": "e8d060f450946d36059a865cb75cbf7e20f19c10",
+      "currentSha256": "2365a8f070ce30d44ab00993be4dc3c8396fb6ccc1c35221dfd4db7e253495fd"
+    },
+    {
+      "name": "geosite/bilibili",
+      "path": "src/defaults/rules/remote/geosite/bilibili.srs",
+      "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/bilibili.srs",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "sing",
+      "sourcePath": "geo/geosite/bilibili.srs",
+      "metadataPath": "geo/geosite/bilibili.json",
+      "currentCommit": "4f83910b104d340a485949cab5c606bf56fd8e00",
+      "currentSha256": "217555916f18df6f399b8e335465369678732a1efaf34e6c737430c54b39e028"
+    }
+  ],
+  "androidGo": {
+    "ndkVersion": "30.0.16248370",
+    "androidApi": 30
+  },
+  "singBox": {
+    "repo": "reF1nd/sing-box",
+    "tagPattern": "^v[0-9].*-reF1nd$",
+    "currentVersion": "v1.15.0-beta.6-reF1nd",
+    "buildTags": [
+      "with_quic",
+      "with_utls",
+      "with_clash_api",
+      "badlinkname",
+      "tfogo_checklinkname0",
+      "with_tailscale",
+      "with_ebpf"
+    ]
+  }
+}

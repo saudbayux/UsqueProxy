@@ -1,0 +1,56 @@
+*.zip
+!/docs/public/mascots/naipi-stickers.zip
+
+# IDE 与本地工具
+.idea/
+*.iml
+CLAUDE.local.md
+
+# 本地开发资料、技能、测试产物与缓存
+/.agents/
+/skills-lock.json
+
+
+# 本地构建的 NetProxy 原生组件
+src/packaging/android/bin/netproxyd
+src/packaging/android/bin/sing-box
+
+# CI 打包时临时生成的含管理器发行资产
+src/packaging/android/NetProxy.apk
+
+# 管理器与 Android 平台桥接的本地配置和构建产物
+/src/**/.gradle/
+/src/**/.kotlin/
+/src/**/build/
+/src/manager/android/release/
+/src/**/local.properties
+/src/manager/captures/
+/src/manager/.externalNativeBuild/
+/src/manager/.cxx/
+/src/**/*.jks
+/src/**/*.keystore
+/src/**/keystore.properties
+
+
+# 文档站本地依赖、缓存与构建产物
+docs/**/logs/
+docs/**/*.log
+docs/**/npm-debug.log*
+docs/**/yarn-debug.log*
+docs/**/yarn-error.log*
+docs/**/pnpm-debug.log*
+docs/**/lerna-debug.log*
+docs/**/node_modules/
+docs/**/dist/
+docs/**/dist-ssr/
+docs/**/*.local
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/.vscode/*
+!docs/.vscode/extensions.json
+docs/**/.DS_Store
+docs/**/*.suo
+docs/**/*.ntvs*
+docs/**/*.njsproj
+docs/**/*.sln
+docs/**/*.sw?
