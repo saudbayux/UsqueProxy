@@ -237,7 +237,7 @@ jobs:
           7z l "$MODULE_NAME" | grep -E 'usque-proxyd|netproxyd|sing-box|NetProxy.apk|android-platform.dex|module.prop' || true
 
       - name: 上传构建产物
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: UsqueProxy-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}
           path: |
