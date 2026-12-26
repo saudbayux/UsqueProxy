@@ -1,7 +1,7 @@
 id=netproxy
-name=UsqueProxy (NetProxy + Usque WARP)
+name=UsqueProxy (NetProxy + Usque)
 version=
 versionCode=
 author=Fanju / UsqueProxy
-description=基于 sing-box 内核并内置 Usque WARP（usque-proxyd 无头守护进程）的透明代理模块
+description=NetProxy root 模块（sing-box TUN 透明代理）+ Usque 应用（WARP MASQUE：账号、出口地区、链式代理全功能）
 updateJson=https://github.com/saudbayux/UsqueProxy/releases/latest/download/update.json

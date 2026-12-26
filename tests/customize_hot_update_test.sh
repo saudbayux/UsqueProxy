@@ -282,40 +282,40 @@ test_manager_install() (
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
   grep -Fq '安装包缺少 NetProxy 管理器 APK' "$WORKDIR/manager"
   [ ! -s "$CALL_LOG" ]
-  : > "$STAGE/NetProxy.apk"
+  : > "$STAGE/UsqueProxy.apk"
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
-  printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
+  printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
-  [ ! -e "$STAGE/NetProxy.apk" ]
-  grep -Fxq "pm install -r $STAGE/NetProxy.apk" "$CALL_LOG"
+  [ ! -e "$STAGE/UsqueProxy.apk" ]
+  grep -Fxq "pm install -r $STAGE/UsqueProxy.apk" "$CALL_LOG"
   [ "$(wc -l < "$CALL_LOG")" -eq 1 ]
   grep -Fq '管理器安装成功' "$WORKDIR/manager"
   assert_module "$USER_HOME/config/netproxy.json" current
   # 重复安装仍直接调用覆盖安装，不读取已安装版本或自动跳过。
   : > "$CALL_LOG"
-  printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
+  printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
-  printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
+  printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
   [ "$(wc -l < "$CALL_LOG")" -eq 2 ]
   MANAGER_INSTALL_EXIT=1
-  printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
+  printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
   grep -Fq '管理器安装失败' "$WORKDIR/manager"
   grep -Fq 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' "$WORKDIR/manager"
   grep -Fq '保留原应用并继续安装模块' "$WORKDIR/manager"
-  [ ! -e "$STAGE/NetProxy.apk" ]
-  printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
+  [ ! -e "$STAGE/UsqueProxy.apk" ]
+  printf 'manager fixture\n' > "$STAGE/UsqueProxy.apk"
   rm() { return 1; }
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
-  [ -f "$STAGE/NetProxy.apk" ]
+  [ -f "$STAGE/UsqueProxy.apk" ]
 )
 
 test_hot_update() (
   command -v flock >/dev/null 2>&1 || exit 0
   for mode in preserve fresh; do
     reset_modules
-    [ ! -e "$STAGE/NetProxy.apk" ]
+    [ ! -e "$STAGE/UsqueProxy.apk" ]
     INSTALL_MODE="$mode"
     INSTALLER_PID=99999999
     if [ "$mode" = preserve ]; then TEST_RUNNING=true; fi
@@ -572,14 +572,14 @@ test_installer_entrypoints() (
   FIXTURE="$WORKDIR/package"
   export FIXTURE
   cp -a "$STAGE" "$FIXTURE"
-  printf 'manager fixture\n' > "$FIXTURE/NetProxy.apk"
+  printf 'manager fixture\n' > "$FIXTURE/UsqueProxy.apk"
   rm -rf "$LIVE" "$STAGE" "$USER_HOME"
   mkdir -p "$STAGE"
   BOOTMODE=false
   export BOOTMODE
   run_foreground
   [ ! -e "$LIVE" ]
-  [ ! -e "$STAGE/NetProxy.apk" ]
+  [ ! -e "$STAGE/UsqueProxy.apk" ]
   [ -z "$(find "$STAGE/tmp" -name 'install-*' -print)" ]
   assert_install_output 安装成功，请重启设备
   assert_inbound "$STAGE/.home/config/singbox/inbound.json" package
@@ -631,7 +631,7 @@ test_installer_entrypoints() (
   export TEST_CONFIG_CHECK TEST_PIDOF
   if run_foreground; then exit 1; fi
   if grep -Eq -- '安装成功|后台应用新版本' "$WORKDIR/install-output"; then exit 1; fi
-  [ -s "$STAGE/NetProxy.apk" ]
+  [ -s "$STAGE/UsqueProxy.apk" ]
   assert_value "$LIVE/module.prop" version=current
   [ -d "$STAGE" ]
   grep -q '^check$' "$CALL_LOG"

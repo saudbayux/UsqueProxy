@@ -1,4 +1,4 @@
-name: 构建 UsqueProxy 模块与 APK
+name: 构建 UsqueProxy 模块与 UsqueProxy APK
 
 on:
   push:
@@ -16,12 +16,14 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  FLUTTER_VERSION: 3.44.7
+  FLUTTER_COMMIT: 84fc5cbb223bc12f83d65b647ff8a56caf779ffd
 
 jobs:
   build:
-    name: 编译 usque-proxyd + sing-box + netproxyd + 管理器 APK 并打包模块
+    name: 编译 UsqueProxy APK（Usque 界面）+ sing-box + netproxyd 并打包 root 模块
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     outputs:
       version: ${{ steps.meta.outputs.version }}
       manager_version: ${{ steps.meta.outputs.manager_version }}
@@ -36,7 +38,28 @@ jobs:
         with:
           fetch-depth: 0
 
-      # ------------------------------------------------------------ usque-proxyd
+      # ============================================================ UsqueProxy APK
+      # 终极版：管理器界面直接使用 Usque 官方 Flutter 应用（源码构建、仓库签名），
+      # 不再打包 NetProxy 旧管理器 APK。
+      - name: 配置 JDK 17（Flutter / Gradle 要求）
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Flutter 3.44.7（钉定上游 commit）
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" init -q
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin \
+            "refs/tags/$FLUTTER_VERSION:refs/tags/$FLUTTER_VERSION"
+          git -C "$RUNNER_TEMP/flutter" checkout --detach "refs/tags/$FLUTTER_VERSION"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
       - name: 配置 Rust 1.97.1 与 aarch64-linux-android 目标
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -51,40 +74,80 @@ jobs:
             ~/.cargo/git
           key: cargo-registry-${{ hashFiles('usque/Cargo.lock') }}
 
-      - name: 下载 Android NDK r29（usque 交叉编译用）
+      - name: 确保 pwsh 可用（Gradle 通过 build_android_rust.ps1 编译 Rust JNI 库）
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndk-r29.zip" \
-            https://dl.google.com/android/repository/android-ndk-r29-linux.zip
-          unzip -q "$RUNNER_TEMP/ndk-r29.zip" -d "$RUNNER_TEMP"
-          test -f "$RUNNER_TEMP/android-ndk-r29/source.properties"
-          echo "NDK29=$RUNNER_TEMP/android-ndk-r29" >> "$GITHUB_ENV"
+          if ! command -v pwsh >/dev/null 2>&1; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/pwsh.tar.gz" \
+              https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/powershell-7.4.6-linux-x64.tar.gz
+            mkdir -p "$RUNNER_TEMP/pwsh"
+            tar -xzf "$RUNNER_TEMP/pwsh.tar.gz" -C "$RUNNER_TEMP/pwsh"
+            chmod +x "$RUNNER_TEMP/pwsh/pwsh"
+            echo "$RUNNER_TEMP/pwsh" >> "$GITHUB_PATH"
+          fi
+          command -v pwsh || test -x "$RUNNER_TEMP/pwsh/pwsh"
 
-      - name: 编译 usque-proxyd（release, aarch64-linux-android）
+      - name: 安装 Android SDK 组件（Usque 用 android-36/NDK 29/cmake 3.22.1，NetProxy 用 android-37.2）
         shell: bash
-        working-directory: usque
         run: |
           set -euo pipefail
-          command -v ninja >/dev/null 2>&1 || sudo apt-get install -y ninja-build
-          tc="$NDK29/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export ANDROID_NDK_HOME="$NDK29"
-          export ANDROID_NDK_ROOT="$NDK29"
-          export PATH="$tc:$PATH"
-          export LIBCLANG_PATH="$NDK29/toolchains/llvm/prebuilt/linux-x86_64/lib"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tc/aarch64-linux-android26-clang"
-          export CC_aarch64_linux_android="$tc/aarch64-linux-android26-clang"
-          export CXX_aarch64_linux_android="$tc/aarch64-linux-android26-clang++"
-          export AR_aarch64_linux_android="$tc/llvm-ar"
-          export CMAKE_GENERATOR=Ninja
-          export CARGO_INCREMENTAL=0
-          cargo build --locked --release -p usque-android --bin usque-proxyd --target aarch64-linux-android
-          out="target/aarch64-linux-android/release/usque-proxyd"
-          file "$out"
-          mkdir -p ../src/packaging/android/bin
-          install -m 0755 "$out" ../src/packaging/android/bin/usque-proxyd
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" \
+            'platforms;android-36' \
+            'build-tools;36.0.0' \
+            'ndk;29.0.14206865' \
+            'cmake;3.22.1'
+          if [ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ] ||
+             [ ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt2" ]; then
+            "$sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' --channel=1
+          fi
+          test -f "$ANDROID_HOME/ndk/29.0.14206865/source.properties"
+          test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
 
-      # ------------------------------------------------------------ NetProxy 原生组件
+      - name: 解析 Flutter 锁定依赖
+        working-directory: usque/apps/usque_gui
+        run: flutter --suppress-analytics pub get --enforce-lockfile
+
+      - name: 编译 UsqueProxy APK（Usque Flutter 应用，arm64-v8a，release，仓库签名）
+        working-directory: usque/apps/usque_gui
+        env:
+          USQUE_ANDROID_ABI: arm64-v8a
+          USQUE_ANDROID_APPLICATION_ID: com.usqueproxy.app
+          USQUE_ANDROID_KEYSTORE: ${{ runner.temp }}/usqueproxy-signing.jks
+          USQUE_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          USQUE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          USQUE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${USQUE_ANDROID_STORE_PASSWORD:?缺少 ANDROID_KEYSTORE_PASSWORD secret}"
+          : "${USQUE_ANDROID_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS secret}"
+          : "${USQUE_ANDROID_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD secret}"
+          umask 077
+          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$USQUE_ANDROID_KEYSTORE"
+          test -s "$USQUE_ANDROID_KEYSTORE"
+          flutter --suppress-analytics build apk --release \
+            --target-platform android-arm64 \
+            --no-pub
+
+      - name: 校验 UsqueProxy APK（包名/标签/ABI/签名）并安置到打包目录
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          SRC_APK="usque/apps/usque_gui/build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$SRC_APK"
+          APK_INFO="$("$BT/aapt2" dump badging "$SRC_APK")"
+          printf '%s\n' "$APK_INFO" | grep -F "package: name='com.usqueproxy.app'"
+          printf '%s\n' "$APK_INFO" | grep -F "application-label:'UsqueProxy'"
+          printf '%s\n' "$APK_INFO" | grep -F "native-code:" | grep -F "arm64-v8a"
+          "$BT/apksigner" verify --verbose "$SRC_APK" | sed -n '1,4p'
+          "$BT/apksigner" verify --print-certs "$SRC_APK" | sed -n '1,3p'
+          install -D -m 0644 "$SRC_APK" src/packaging/android/UsqueProxy.apk
+          ls -la src/packaging/android/UsqueProxy.apk
+
+      # ============================================================ NetProxy 原生组件
       - name: 配置 Go
         uses: actions/setup-go@v7
         with:
@@ -118,7 +181,7 @@ jobs:
             ./cmd/netproxyd
           file ../../src/packaging/android/bin/netproxyd
 
-      # ------------------------------------------------------------ 管理器 APK
+      # ============================================================ platform dex
       - name: 配置 JDK 25
         uses: actions/setup-java@v6
         with:
@@ -128,113 +191,64 @@ jobs:
       - name: 配置 Gradle 缓存
         uses: gradle/actions/setup-gradle@v6
 
-      - name: 确认 Android SDK 组件
+      - name: Gradle 构建 platform dex（netproxyd 依赖）
         shell: bash
+        working-directory: src/manager
         run: |
           set -euo pipefail
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          if [ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" ] ||
-             [ ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt2" ]; then
-            "$sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' --channel=1
-          fi
+          ./gradlew :android-platform:assembleDex --build-cache --parallel --no-daemon
+          test -s ../netproxyd/android-platform/build/dex/classes.dex
 
+      # ============================================================ 打包模块 zip
       - name: 计算构建元信息
         id: meta
         shell: bash
         run: |
           set -euo pipefail
           sh .github/scripts/build-metadata.sh >> "$GITHUB_OUTPUT"
-          echo "apk_name=UsqueProxy_$(cat VERSION)_$(git rev-list --count HEAD).apk" >> "$GITHUB_OUTPUT"
+          app_version="$(sed -nE 's/^version: ([^+]+)\+.*/\1/p' usque/apps/usque_gui/pubspec.yaml)"
+          echo "apk_name=UsqueProxy_${app_version}_$(git rev-parse HEAD | cut -c1-7)_arm64.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Gradle 构建管理器 APK 与 platform dex
-        shell: bash
-        working-directory: src/manager
-        env:
-          MANAGER_VERSION: ${{ steps.meta.outputs.manager_version }}
-          BUILD_ID: ${{ steps.meta.outputs.short_sha }}
-        run: |
-          set -euo pipefail
-          ./gradlew :android:assembleRelease :android-platform:assembleDex \
-            -PnetproxyManagerCi=true \
-            -PnetproxyManagerBuildId="$BUILD_ID" \
-            -PnetproxyManagerVersion="$MANAGER_VERSION" \
-            --build-cache --parallel --no-daemon
-          test -s ../netproxyd/android-platform/build/dex/classes.dex
-
-      - name: 签名管理器 APK
-        shell: bash
-        env:
-          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
-          MANAGER_VERSION: ${{ steps.meta.outputs.manager_version }}
-          BUILD_ID: ${{ steps.meta.outputs.short_sha }}
-        run: |
-          set -euo pipefail
-          : "${SIGNING_KEYSTORE_BASE64:?缺少 ANDROID_KEYSTORE_BASE64 secret}"
-          : "${SIGNING_STORE_PASSWORD:?缺少 ANDROID_KEYSTORE_PASSWORD secret}"
-          : "${SIGNING_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS secret}"
-          : "${SIGNING_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD secret}"
-          umask 077
-          KEYSTORE="$RUNNER_TEMP/usqueproxy-signing.jks"
-          UNSIGNED_APK="src/manager/android/build/outputs/apk/release/android-release-unsigned.apk"
-          SIGNED_APK="$RUNNER_TEMP/NetProxy.apk"
-          trap 'rm -f "$KEYSTORE" "$SIGNED_APK"' EXIT
-
-          BT="$ANDROID_HOME/build-tools/37.0.0"
-          APK_INFO="$("$BT/aapt" dump badging "$UNSIGNED_APK")"
-          printf '%s\n' "$APK_INFO" | grep -F "name='com.fanjv.netproxy'"
-          printf '%s\n' "$APK_INFO" | grep -F "versionCode='$COMMIT_COUNT'"
-          printf '%s\n' "$APK_INFO" | grep -F "versionName='${MANAGER_VERSION}-ci.${BUILD_ID}'"
-
-          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          "$BT/apksigner" sign \
-            --ks "$KEYSTORE" \
-            --ks-key-alias "$SIGNING_KEY_ALIAS" \
-            --ks-pass env:SIGNING_STORE_PASSWORD \
-            --key-pass env:SIGNING_KEY_PASSWORD \
-            --v4-signing-enabled false \
-            --out "$SIGNED_APK" "$UNSIGNED_APK"
-          "$BT/apksigner" verify --verbose "$SIGNED_APK"
-          "$BT/apksigner" verify --print-certs "$SIGNED_APK" | sed -n '1,3p'
-          install -D -m 0644 "$SIGNED_APK" src/packaging/android/NetProxy.apk
-          install -D -m 0644 "$SIGNED_APK" "${{ steps.meta.outputs.apk_name }}"
-
-      # ------------------------------------------------------------ 打包模块 zip
-      - name: 打包模块 zip（含 NetProxy.apk、platform dex 与三项原生二进制）
+      - name: 打包模块 zip（UsqueProxy.apk + netproxyd + sing-box + platform dex）
         shell: bash
         env:
           MODULE_NAME: ${{ steps.meta.outputs.module_name }}
           COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
         run: |
           set -euo pipefail
           sh -n src/packaging/android/customize.sh
           sh -n src/packaging/android/service.sh
           sh -n src/packaging/android/action.sh
           sh -n src/packaging/android/uninstall.sh
-          test -s src/packaging/android/bin/usque-proxyd
           test -s src/packaging/android/bin/netproxyd
           test -s src/packaging/android/bin/sing-box
-          test -s src/packaging/android/NetProxy.apk
+          test -s src/packaging/android/UsqueProxy.apk
           test -s src/netproxyd/android-platform/build/dex/classes.dex
 
           stage="$(mktemp -d "$RUNNER_TEMP/android-package.XXXXXX")"
           cp -a src/packaging/android/. "$stage/"
           cp -a src/defaults "$stage/defaults"
           rm "$stage/defaults/inbound/windows.json" "$stage/defaults/inbound/linux.json"
-          sed -i "s/^version=.*/version=${{ steps.meta.outputs.version }}/;s/^versionCode=.*/versionCode=$COMMIT_COUNT/" "$stage/module.prop"
-          sh .github/scripts/package-module.sh "$stage" "$GITHUB_WORKSPACE" "$MODULE_NAME"
+          sed -i "s/^version=.*/version=${VERSION}/;s/^versionCode=.*/versionCode=${COMMIT_COUNT}/" "$stage/module.prop"
+          # 大文件（APK/dex）与 module.prop 不进 XZ 主载荷，改用 stored 追加。
+          rm -f "$stage/UsqueProxy.apk"
+          (
+            cd "$stage"
+            7z a -tzip -mm=XZ:d=64m -mx=9 "$GITHUB_WORKSPACE/$MODULE_NAME" . -x!module.prop >/dev/null
+          )
 
           extra="$RUNNER_TEMP/module-extra"
           mkdir -p "$extra/bin"
-          cp src/packaging/android/NetProxy.apk "$extra/NetProxy.apk"
+          cp src/packaging/android/UsqueProxy.apk "$extra/UsqueProxy.apk"
+          install -m 0644 "$stage/module.prop" "$extra/module.prop"
           cp src/netproxyd/android-platform/build/dex/classes.dex "$extra/bin/android-platform.dex"
-          (cd "$extra" && 7z a -tzip -mx=0 "$GITHUB_WORKSPACE/$MODULE_NAME" NetProxy.apk bin/android-platform.dex >/dev/null)
+          (cd "$extra" && 7z a -tzip -mx=0 "$GITHUB_WORKSPACE/$MODULE_NAME" module.prop UsqueProxy.apk bin/android-platform.dex >/dev/null)
+
+          cp src/packaging/android/UsqueProxy.apk "$APK_NAME"
           7z t "$MODULE_NAME"
-          7z l "$MODULE_NAME" | grep -E 'usque-proxyd|netproxyd|sing-box|NetProxy.apk|android-platform.dex|module.prop' || true
+          7z l "$MODULE_NAME" | grep -E 'UsqueProxy\.apk|netproxyd|sing-box|android-platform.dex|module.prop' || true
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v7
@@ -280,10 +294,10 @@ jobs:
         with:
           fail_on_unmatched_files: true
           body: |
-            UsqueProxy：NetProxy（sing-box 内核 root 模块）+ Usque（WARP MASQUE 无头守护进程 `usque-proxyd`）
+            UsqueProxy 终极版：NetProxy root 模块（sing-box TUN 透明代理）+ Usque 完整界面应用（源码构建，账号 / 出口地区 / 链式代理 / Proton VPN / VPN Gate 全功能）
 
-            - 模块包：`${{ needs.build.outputs.module_name }}`（含 `bin/usque-proxyd`、`bin/netproxyd`、`bin/sing-box`、管理器 APK 与 platform dex）
-            - 管理器 APK：`${{ needs.build.outputs.apk_name }}`
+            - 模块包：`${{ needs.build.outputs.module_name }}`（含 `UsqueProxy.apk`、`bin/netproxyd`、`bin/sing-box`、`bin/android-platform.dex`；安装时自动安装 UsqueProxy 应用）
+            - 应用 APK：`${{ needs.build.outputs.apk_name }}`（包名 `com.usqueproxy.app`，可与官方 Usque 共存）
             - 上游基线：NetProxy v9.2.0 / usque-app v0.4.1
           files: |
             ${{ needs.build.outputs.module_name }}

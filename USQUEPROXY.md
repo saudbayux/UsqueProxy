@@ -1,76 +1,58 @@
-# UsqueProxy —— NetProxy（sing-box root 模块）+ Usque（WARP MASQUE）
+# UsqueProxy —— NetProxy root 模块 + Usque 完整界面（终极版）
 
-把两个上游合成一个可直接刷入的 root 模块：
+把两个上游合成一个可直接刷入的 root 模块 + 一个真正的 Usque 界面应用：
 
-- **模块外壳 / 管理器**： [NetProxy](https://github.com/NetProxy-Project/NetProxy) v9.2.0（包名 `com.fanjv.netproxy`，基于 sing-box 的 TUN 透明代理 + Kotlin 管理器 APK）
-- **WARP 内核**： [usque-app](https://github.com/GeorgeXie2333/usque-app) v0.4.1（Rust MASQUE/WARP 实现）
+- **root 模块底座**：[NetProxy](https://github.com/NetProxy-Project/NetProxy) v9.2.0（模块 id 仍是 `netproxy`，`com.fanjv.netproxy`；`netproxyd` + sing-box TUN 透明代理）
+- **界面与连接引擎**：[usque-app](https://github.com/GeorgeXie2333/usque-app) v0.4.1 的官方 Flutter 应用，**从本仓库源码构建**为 `UsqueProxy.apk`（包名 `com.usqueproxy.app`，可与官方 Usque 共存），账号、出口地区（默认 / 按国家 / 指定节点）、链式代理、Proton VPN / VPN Gate 辅助节点、订阅与更新检查等全部功能原样保留。
 
-上游 README 仍保留在根的 `README.md`（原样不动，方便以后同步上游）。
+旧版 NetProxy 的 Kotlin 管理器界面**已不再打包**（模块 zip 里只有 `UsqueProxy.apk`，安装模块时自动 `pm install -r` 装上）。
+
+## 两种用法（都走 Usque 界面）
+
+**模式 A：Usque 自己当 VPN（最简单，推荐先用这个）**
+刷入模块并重启 → 打开桌面上的 **UsqueProxy**（就是 Usque 的界面）→ 右上角切换账号、首页「出口」里选 WARP / 链式代理 / 国家 / 指定节点 → 首页点连接。Usque 自己的 VpnService 建隧道，全功能直接可用。此时不要启动 NetProxy 核心（模块默认 `auto_start=false`，开机不会起 TUN，不会冲突）。
+
+**模式 B：NetProxy 的 sing-box TUN 分流 + Usque 做出口引擎**
+1. 在 UsqueProxy 设置里把前端设为**仅 SOCKS5 代理**（关闭 TUN 隧道）并点连接 → Usque 引擎监听 `127.0.0.1:1080`；
+2. 在 KernelSU / Magisk 里点本模块的「操作」按钮（`action.sh` → `netproxyd` 的模块操作）启动 NetProxy 核心；想开机自启可把 `/data/adb/netproxy/config/netproxy.json` 的 `auto_start` 改为 `true`；
+3. 此时 sing-box 的 TUN 入站按规则分流，默认节点 **Usque WARP**（`src/defaults/data/catalog/default/provider.json`，socks5 → `127.0.0.1:1080`）把流量交给 Usque 引擎发出。
 
 ## 这个仓库相对上游改了什么
 
 | 位置 | 改动 |
 | --- | --- |
-| `usque/crates/usque-android/src/proxyd.rs` | 新增 `usque-proxyd` 无头守护进程（注册 WARP 身份、启动引擎、本地 SOCKS5） |
-| `usque/crates/usque-android/src/bin/usque-proxyd.rs` | 新 bin 入口 |
-| `usque/crates/usque-android/src/lib.rs` | 新增 `RuntimeProtector` 抽象（Android VpnService 与无头共用）+ `pub mod proxyd` |
-| `usque/crates/usque-android/src/android_runtime.rs` | 引擎保护器改为 `Arc<dyn RuntimeProtector>`；新增 `start_proxy_headless`（跳过 JNI 端点引脚刷新器） |
-| `usque/crates/usque-android/Cargo.toml` | 声明 `[[bin]] usque-proxyd` |
-| `src/packaging/android/service.sh` | 开机先起 `bin/usque-proxyd`，再起 `bin/netproxyd` |
-| `src/packaging/android/uninstall.sh` | 卸载时先 `usque-proxyd stop` |
-| `src/packaging/android/customize.sh` | `EXECUTABLE_FILES` / `validate_stage` / chmod / chcon 纳入 `bin/usque-proxyd` |
-| `src/packaging/android/module.prop` | 改名 `UsqueProxy (NetProxy + Usque WARP)`，`updateJson` 指向本仓库 |
-| `src/defaults/data/catalog/default/provider.json` | 默认本地分组新增 `Usque WARP` 节点（socks5 → `127.0.0.1:10808`） |
-| `src/defaults/data/catalog/default/meta.json` | `node_count: 1`、`revision: 1`（否则空分组会被隐藏） |
-| `.github/workflows/usqueproxy.yml` | 唯一的构建工作流：一条流水线产出模块 zip + 管理器 APK |
-| `tools/sync-upstream.sh`、`.upstream.json` | 上游升级同步工具与当前基线 |
+| `.github/workflows/usqueproxy.yml` | 唯一构建工作流：编译 Usque Flutter APK（钉定 Flutter 3.44.7 + Rust 1.97.1 + NDK 29.0.14206865 + cmake 3.22.1，仓库密钥签名，applicationId 覆盖为 `com.usqueproxy.app`）→ sing-box → netproxyd → platform dex → 打模块 zip（stored 追加 `UsqueProxy.apk` / `bin/android-platform.dex` / `module.prop`） |
+| `usque/apps/usque_gui/android/app/src/main/AndroidManifest.xml` | 应用显示名 `Usque` → `UsqueProxy`（其余源码未动） |
+| `src/packaging/android/customize.sh` | 内置并自动安装 `UsqueProxy.apk`（原 `NetProxy.apk` 逻辑），不再要求/安装旧管理器 |
+| `src/packaging/android/service.sh` / `uninstall.sh` | 回到只起停 `netproxyd`（不再有 usque-proxyd 后台进程） |
+| `src/defaults/data/catalog/default/provider.json` | 默认节点 `Usque WARP` → socks5 `127.0.0.1:1080`（Usque 默认 SOCKS5 端口） |
+| `src/packaging/android/module.prop` | 名称/描述改为「NetProxy + Usque」，`updateJson` 指向本仓库 |
+| `usque/crates/usque-android/src/proxyd.rs` 等 | 上一版的无头 `usque-proxyd` 源码仍保留但不再编译/打包（连接全部由 Usque App 执行） |
+| `tools/sync-upstream.sh`、`.upstream.json` | 上游同步工具与基线（NetProxy v9.2.0 / usque-app v0.4.1） |
 | `.github/workflows/upstream-sync-check.yml` | 每周检查上游新 tag，能自动合并就开 PR，冲突则开 Issue |
 
-上游的 `.github/workflows/*` 已删除（否则 push 会触发上游自己的发布/验证流程并因缺少密钥或签名证书断言而失败）。
+上游的 `.github/workflows/*` 已删除（否则 push 会触发上游自己的发布/验证流程并因缺少密钥或签名断言而失败）。
 
-## 工作原理
+## 工作原理（模式 B）
 
 ```
-开机 service.sh
-  ├─ bin/usque-proxyd run           # 无头守护进程：WARP MASQUE → 本地 SOCKS5 127.0.0.1:10808
-  │     ├─ 首次运行：调用 Usque consumer 注册接口拿 WARP 身份 → /data/adb/netproxy/usque/warp-secret.json (0600)
-  │     ├─ Profile：/data/adb/netproxy/usque/profile.json（默认仅 socks5 前端，监听 127.0.0.1:10808）
-  │     └─ 状态：/data/adb/netproxy/usque/status.json（引擎快照 + pid，每 0.5s 刷新）
-  └─ bin/netproxyd                  # NetProxy 宿主：管理 sing-box、目录、API、管理器
-        └─ bin/sing-box             # TUN 入站 → 出站选择器 Proxy / urltest Auto
-               └─ 节点 "Usque WARP"  （provider.json：socks5 127.0.0.1:10808 → usque-proxyd → WARP）
+开机 service.sh → bin/netproxyd（NetProxy 宿主，auto_start=false 时核心不启 TUN）
+打开 UsqueProxy（Usque 界面）：账号 / 出口 / 链式代理 / 辅助节点 → 连接（代理模式，仅 SOCKS5）
+    → Usque 引擎（libusque_android.so）：WARP MASQUE 会话 → 本地 SOCKS5 127.0.0.1:1080
+内核启动后：bin/sing-box TUN 入站 → 出站选择器 Proxy / urltest Auto
+    └─ 节点 "Usque WARP"（socks5 127.0.0.1:1080 → Usque 引擎 → 出口国家/链式代理）
 ```
-
-- 管理器里「节点」列表会多出一个本地节点 **Usque WARP**；`Proxy` 选择器与 `Auto` 自动测速都通过 `use_all_providers` 自动纳入它。
-- 想切到 WARP：管理器里把节点/选择器选到 `Usque WARP`（或让 `Auto` 测速选它）；想直连就选 `direct`。
-- 手动查看状态：`su -c '/data/adb/modules/netproxy/bin/usque-proxyd status'`
-- 手动重启守护进程：`su -c '/data/adb/modules/netproxy/bin/usque-proxyd stop'`，随后 `service.sh` 或重启设备会再次拉起（也可以 `run`）。
-
-## 数据目录（升级、卸载均保留）
-
-`/data/adb/netproxy/usque/`
-
-| 文件 | 说明 |
-| --- | --- |
-| `warp-secret.json` | WARP 身份（等同 App 里 Keystore 托管的那份），权限 0600；删除后守护进程会自动重新注册 |
-| `profile.json` | Usque `Profile` 的 serde JSON；首次运行自动生成。可改端口/传输等，改完重启守护进程生效 |
-| `status.json` | 状态快照（`phase`、流量、出口 IP、pid 等） |
-| `usque-proxyd.pid` | 进程号 |
-| `cache/` | Geo 缓存/租约目录（与 App 的 geo_cache_dir 等价） |
 
 ## 编译（GitHub Actions）
 
-工作流：`.github/workflows/usqueproxy.yml`（push main / PR / 手动 / tag `v*` 触发）
+工作流 `.github/workflows/usqueproxy.yml`（push main / PR / 手动 / tag `v*` 触发），一条 job：
 
-一条 job 依次产出：
-
-1. `bin/usque-proxyd` —— Rust 1.97.1 + NDK r29 交叉编译 `aarch64-linux-android`（release）
-2. `bin/sing-box` —— `.github/scripts/build-core.mjs android`（Go + NDK 30，官方脚本）
+1. `UsqueProxy.apk` —— Flutter 3.44.7（commit `84fc5cbb…`）+ JDK 17 + Rust 1.97.1（Gradle 经 `pwsh tool/build_android_rust.ps1` 编 `libusque_android.so`）+ NDK 29.0.14206865 + cmake 3.22.1；`flutter build apk --release --target-platform android-arm64`，环境变量 `USQUE_ANDROID_KEYSTORE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` 用仓库 Secrets 签名（`USQUE_ANDROID_ABI=arm64-v8a`、`USQUE_ANDROID_APPLICATION_ID=com.usqueproxy.app`）；构建后用 `aapt2`/`apksigner` 断言包名、标签、arm64、签名。
+2. `bin/sing-box` —— `.github/scripts/build-core.mjs android`（Go + NDK 30）
 3. `bin/netproxyd` —— Go CGO + Android NDK（官方 `ci_verify.sh` 同款命令）
-4. `NetProxy.apk` —— Gradle `:android:assembleRelease` + `:android-platform:assembleDex`，用仓库 Secrets 里的密钥签名
-5. `NetProxy_v9.2.0_<提交数>_android_arm64.zip` —— 用官方 `package-module.sh` 打 XZ 模块包，再追加 `NetProxy.apk` 与 `bin/android-platform.dex`
-
-产物在 Actions 运行页面的 Artifacts 里；推送 `v*` tag 时会自动发 GitHub Release 并附 `update.json`（模块自更新清单）。
+4. `bin/android-platform.dex` —— Gradle `:android-platform:assembleDex`
+5. `NetProxy_v9.2.0_<提交数>_android_arm64.zip` —— 7z XZ 主载荷 + stored 追加 `module.prop` / `UsqueProxy.apk` / `bin/android-platform.dex`
+6. 产物：模块 zip + `UsqueProxy_0.4.1_<短sha>_arm64.apk`；推 `v*` tag 自动发 Release 并附 `update.json`
 
 ### 仓库 Secrets（已配置）
 
@@ -81,31 +63,15 @@
 | `ANDROID_KEY_ALIAS` | 别名 |
 | `ANDROID_KEY_PASSWORD` | 私钥密码 |
 
-本地密钥库副本在本仓库同级的项目目录：`usqueproxy-signing.jks` 与 `usqueproxy-signing.password.txt`（**不要提交到仓库**）。换密钥需要同步更新这 4 个 Secrets。
+本地密钥库副本在项目目录：`usqueproxy-signing.jks` 与 `usqueproxy-signing.password.txt`（**不要提交到仓库**）。换密钥需同步更新 4 个 Secrets。
 
 ## 上游升级怎么办
 
-仓库里维护一条只放“上游原样源码”的 `upstream` 分支，`main` 分支 = `upstream` + 我们的改造。`.upstream.json` 记录当前基线（现在是 `NetProxy v9.2.0` / `usque-app v0.4.1`）。
+`upstream` 分支只放“上游原样源码”，`main` = `upstream` + 我们的改造；`.upstream.json` 记录基线。手动同步 `bash tools/sync-upstream.sh`（取最新正式 tag → 解到仓库根和 `usque/` → 去掉上游 workflows → 提交并合并）；每周由 `upstream-sync-check.yml` 自动检查，能合就开 PR，冲突开 Issue。
 
-手动同步：
+## 已知限制
 
-```bash
-bash tools/sync-upstream.sh
-```
-
-脚本会：
-
-1. 用 `git ls-remote` 取两个上游的最新正式 tag（跳过 `-beta` 之类预发布）；
-2. 把 `NetProxy@tag` 解到仓库根、`usque-app@tag` 解到 `usque/`，去掉上游 `.github/workflows`（保留我们的），更新 `.upstream.json`，提交到 `upstream` 分支；
-3. 把 `upstream` 合并进当前分支。
-
-如果上游改到了我们也改过的文件（`customize.sh` / `service.sh` / `uninstall.sh` / `module.prop` / `usque-android` 的那几个文件 / `provider.json` / `meta.json`），git 会报冲突——按注释里“我们的改动”一侧合并即可，通常只是把新增行补进去。
-
-自动检查：`.github/workflows/upstream-sync-check.yml` 每周一跑一次（也可手动 `workflow_dispatch`）。有新版本且能干净合并 → 自动推 `upstream-sync/<日期>` 分支并开 PR；有冲突 → 自动开 Issue 提醒，等人工执行 `tools/sync-upstream.sh` 处理。
-
-## 已知限制（v1）
-
-- 模块包里**不含** `webroot/`（KernelSU WebUI 面板的 Wasm 产物）：它需要 Kotlin/Wasm + binaryen 的额外构建，体积大、耗时长；管理器 APK 才是主 UI。若需要，可以把上游 `.github/actions/build-web` 的步骤加进工作流再调用 `complete-module.sh`。
-- `usque-proxyd` 随开机启动常驻；即使管理器里把核心停掉，它仍保持 WARP 会话（空闲时几乎无流量）。不想用 WARP 时在管理器里别选 `Usque WARP` 节点即可。
-- 网络切换（Wi‑Fi ↔ 蜂窝）时 `usque-proxyd` 没有收到 Android `onNetworkChanged` 回调，由引擎自身的重连逻辑兜底；若遇到连不上，`usque-proxyd stop` 后重启即可。
-- `module.prop` 的 `id` 仍是 `netproxy`，所以本模块会直接覆盖/升级官方 NetProxy 模块并共用 `/data/adb/netproxy` 数据目录（这是有意为之，方便保留原有配置）。
+- 模块包里不含 `webroot/`（KernelSU WebUI 面板）；UsqueProxy APK 是唯一界面。
+- Usque 应用内的「检查更新」还指向上游 usque-app 的发布，更新装的是官方 Usque（`io.github.georgexie2333.usque`），不会替换本应用的 `com.usqueproxy.app`；要更新本模块/本应用请用 GitHub Release 或模块自更新。
+- 模式 B 下 `netproxyd` 核心目前只能通过 KernelSU/Magisk 的模块操作按钮（`action.sh`）或 `auto_start=true` 启停，没有旧管理器里的图形开关。
+- `module.prop` 的 `id` 仍是 `netproxy`，会覆盖/升级官方 NetProxy 模块并共用 `/data/adb/netproxy` 数据目录。

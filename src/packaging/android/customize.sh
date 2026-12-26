@@ -10,7 +10,7 @@ SKIPUNZIP=1
 umask 077
 readonly MODULE_ID=netproxy
 readonly USER_HOME=/data/adb/netproxy
-readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyd bin/usque-proxyd action.sh service.sh uninstall.sh"
+readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyd action.sh service.sh uninstall.sh"
 
 INSTALL_MODE=fresh
 LIVE_DIR=/data/adb/modules/netproxy
@@ -85,7 +85,7 @@ set_permissions() {
 validate_stage() {
   grep -qx "id=$MODULE_ID" "$MODPATH/module.prop" || return 1
   local entry
-  for entry in bin/netproxyd bin/sing-box bin/usque-proxyd bin/android-platform.dex service.sh \
+  for entry in bin/netproxyd bin/sing-box bin/android-platform.dex service.sh \
     defaults/config/schema.json defaults/config/netproxy.json defaults/inbound/android.json defaults/config/singbox/config.json \
     defaults/data/catalog/default/meta.json defaults/data/catalog/default/provider.json; do
     [ -s "$MODPATH/$entry" ] || return 1
@@ -291,18 +291,18 @@ schedule_hot_update() {
 # 返回: 0=完成（APK 安装失败不阻塞），1=包损坏、APK 清理失败。
 install_bundled_manager() {
   local install_output
-  if [ ! -s "$MODPATH/NetProxy.apk" ]; then
-    print_error "安装包缺少 NetProxy 管理器 APK"
+  if [ ! -s "$MODPATH/UsqueProxy.apk" ]; then
+    print_error "安装包缺少 UsqueProxy（Usque）APK"
     return 1
   fi
   # PackageManager 经 Binder 接收输出描述符，不能直接写入安装器的 system_file 日志。
-  if install_output="$(pm install -r "$MODPATH/NetProxy.apk" < /dev/null 2>&1)"; then
-    ui_print "- 管理器安装成功"
+  if install_output="$(pm install -r "$MODPATH/UsqueProxy.apk" < /dev/null 2>&1)"; then
+    ui_print "- UsqueProxy（Usque 界面）安装成功"
   else
-    ui_print "! 管理器安装失败，保留原应用并继续安装模块"
+    ui_print "! UsqueProxy 安装失败，可稍后手动安装 APK；继续安装模块"
     ui_print "  $install_output"
   fi
-  rm -f "$MODPATH/NetProxy.apk"
+  rm -f "$MODPATH/UsqueProxy.apk"
 }
 
 # 参数: 无。
@@ -338,9 +338,9 @@ grep -qx "id=$MODULE_ID" "$INSTALL_TMP/module.prop" || exit 1
 ui_print "- NetProxy $(grep_prop version "$INSTALL_TMP/module.prop")"
 choose_install_mode || exit 1
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
-  && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage \
-  && chmod 0755 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" "$MODPATH/bin/usque-proxyd" \
-  && chcon u:object_r:system_file:s0 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" "$MODPATH/bin/usque-proxyd" \
+  && [ -s "$MODPATH/UsqueProxy.apk" ] && validate_stage \
+  && chmod 0755 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" \
+  && chcon u:object_r:system_file:s0 "$MODPATH/bin/netproxyd" "$MODPATH/bin/sing-box" \
   || { print_error "安装包或权限检查失败"; exit 1; }
 ui_print "- 正在校验配置"
 synchronize_user_data || { print_error "模块数据准备或配置检查失败，未替换当前模块"; exit 1; }
